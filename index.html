@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>인터랙티브 룰렛 돌림판</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        canvas { touch-action: none; }
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); } }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center py-10 px-4">
+
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl p-6">
+        <h1 class="text-2xl font-bold text-center text-slate-800 mb-6">행운의 룰렛</h1>
+        
+        <div class="relative flex justify-center mb-8">
+            <canvas id="wheel" width="400" height="400" class="w-full max-w-[300px]"></canvas>
+            <div class="absolute -top-4 w-6 h-8 bg-rose-500 clip-path-polygon flex items-center justify-center shadow-lg" 
+                 style="clip-path: polygon(50% 100%, 0 0, 100% 0);"></div>
+        </div>
+
+        <div id="result" class="text-center text-xl font-semibold text-rose-600 h-8 mb-4"></div>
+
+        <div class="flex gap-2 mb-4">
+            <input type="text" id="itemInput" placeholder="항목 입력..." 
+                   class="flex-1 px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-400">
+            <button onclick="addItem()" class="px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition">추가</button>
+        </div>
+
+        <div id="itemList" class="flex flex-wrap gap-2 mb-6 min-h-[50px]"></div>
+
+        <button id="spinBtn" onclick="spinWheel()" 
+                class="w-full py-4 bg-rose-500 text-white font-bold rounded-xl text-lg hover:bg-rose-600 transition shadow-lg active:scale-95">
+            돌리기!
+        </button>
+    </div>
+
+    <script>
+        let items = ['꽝', '노래방', '보드게임', '피크닉', '야구', '볼링'];
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        let currentRotation = 0;
+        let isSpinning = false;
+
+        // 효과음 함수
+        function playSound(type) {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'bomb') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            } else {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(800, audioCtx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        function draw() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = canvas.width / 2 - 10;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (items.length === 0) return;
+            const sliceAngle = (2 * Math.PI) / items.length;
+
+            items.forEach((item, index) => {
+                const angle = index * sliceAngle + currentRotation;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + sliceAngle);
+                ctx.closePath();
+                ctx.fillStyle = `hsl(${(index * 360) / items.length}, 70%, 70%)`;
+                ctx.fill();
+                ctx.stroke();
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + sliceAngle / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 16px sans-serif";
+                ctx.fillText(item, radius - 20, 5);
+                ctx.restore();
+            });
+        }
+
+        function spinWheel() {
+            if (isSpinning || items.length === 0) return;
+            isSpinning = true;
+            document.getElementById('result').innerText = "";
+            let spinAngle = Math.random() * 5000 + 3000;
+            let start = null;
+            const duration = 4000;
+
+            function animate(timestamp) {
+                if (!start) start = timestamp;
+                const elapsed = timestamp - start;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                currentRotation = (easeOut * spinAngle) * (Math.PI / 180);
+                draw();
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    const sliceAngle = (2 * Math.PI) / items.length;
+                    const needleAngle = (Math.PI * 1.5);
+                    const relativeRotation = currentRotation % (2 * Math.PI);
+                    let angleInWheel = (needleAngle - relativeRotation) % (2 * Math.PI);
+                    if (angleInWheel < 0) angleInWheel += 2 * Math.PI;
+                    
+                    const index = Math.floor(angleInWheel / sliceAngle);
+                    const result = items[index];
+                    const resultEl = document.getElementById('result');
+                    
+                    if (result.includes('꽝')) {
+                        playSound('bomb');
+                        resultEl.classList.add('shake');
+                        resultEl.innerText = `💣 결과: ${result}`;
+                        setTimeout(() => resultEl.classList.remove('shake'), 500);
+                    } else {
+                        playSound('cheer');
+                        resultEl.innerText = `🎉 결과: ${result}!`;
+                        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+                    }
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function updateItemList() {
+            const list = document.getElementById('itemList');
+            list.innerHTML = '';
+            items.forEach((item, index) => {
+                const span = document.createElement('span');
+                span.className = "px-3 py-1 bg-slate-100 rounded-full text-sm flex items-center gap-1";
+                span.innerHTML = `${item} <button onclick="removeItem(${index})" class="text-rose-500 font-bold">×</button>`;
+                list.appendChild(span);
+            });
+            draw();
+        }
+
+        function addItem() {
+            const input = document.getElementById('itemInput');
+            if (input.value.trim()) {
+                items.push(input.value.trim());
+                input.value = '';
+                updateItemList();
+            }
+        }
+
+        function removeItem(index) {
+            items.splice(index, 1);
+            updateItemList();
+        }
+        updateItemList();
+    </script>
+</body>
+</html>
